@@ -2176,7 +2176,7 @@
       "precio_general": null,
       "descripcion": "Nova edició de Cal Tionaire els dies 5, 7 i 8 de desembre, de 17 h a 19 h; el 6 de desembre, d'11 h a 13 h; del 14 al 19 de desembre, de 17 h a 19 h, i el 20 de desembre, d'11 h a 13 h. Els dies 22 i 23 de desembre, Caga Tió, de 16.30 h a 19.30 h. Inscripció del 9 a l'11 de desembre a www.santamargaridaielsmonjos.cat.",
       "actividades": null,
-      "enlace_maps": "https://www.google.com/maps/search/?api=1&query=Mol%C3%AD+del…njos",
+      "enlace_maps": "https://www.google.com/maps/search/?api=1&query=Mol%C3%AD+del+Foix+Santa+Margarida+i+els+Monjos",
       "id": "evt-20261205-cal-tionaire-i-caga-ti"
     },
     {
@@ -2230,7 +2230,7 @@
       "precio_general": null,
       "descripcion": "El comerç del Foix encetarà el 14 de desembre la campanya rasques amb 10.000 butlletes a repartir entre els comerços associats. Premis de 5 €, 20 € i 50 € en vals de compra per als establiments adherits.",
       "actividades": null,
-      "enlace_maps": "https://www.google.com/maps/search/?api=1&query=comer%C3%A7+del…njos",
+      "enlace_maps": "https://www.google.com/maps/search/?api=1&query=comer%C3%A7+del+Foix+Santa+Margarida+i+els+Monjos",
       "id": "evt-20261214-campanya-de-nadal"
     }
   ],
@@ -2645,9 +2645,9 @@
     }
   ],
   "municipio": "Santa Margarida i els Monjos",
-  "mes": "Desembre 2026 - gener 2027",
-  "fuente_pdf": "https://www.santamargaridaielsmonjos.cat/media/repository/noticies/Octubre-Novembre_2026/Documents/AGENDA_Novembre_26_web.pdf",
-  "generado": "2026-12-01",
+  "mes": "Agenda novembre 2026",
+  "fuente_pdf": "https://www.santamargaridaielsmonjos.cat/media/repository/noticies/AGENDA_Novembre_26_web.pdf",
+  "generado": "2026-11-03",
   "generado_por": "agenda-check (opencode-go/deepseek-v4-pro via gateway)",
   "total": 112
 }

@@ -35,10 +35,19 @@
       "label": "Novembre 2026",
       "file": "agenda-novembre-2026.json",
       "pdf": "https://www.santamargaridaielsmonjos.cat/media/repository/noticies/AGENDA_Novembre_26_web.pdf",
-      "default": true,
+      "default": false,
       "fuente": "extraccio completa (LLM deepseek-v4-pro via gateway OpenClaw)",
       "signatura": "0c99dbd1d09d1a3b9418754166eb5f3b00fb1b2d002bdfb163af0e2f26ba55ac"
+    },
+    {
+      "id": "desembre-gener-2026",
+      "label": "Desembre 2026 - gener 2027",
+      "file": "agenda-desembre-gener-2026.json",
+      "pdf": "https://www.santamargaridaielsmonjos.cat/media/repository/agenda/l_ageda/AGENDA_Desembre_Gener_26-27_web.pdf",
+      "default": true,
+      "signatura": "4116069fe38a250da6c3a372980461c22485adaf5fca219097960aa97512aa73",
+      "fuente": "extraccio completa (LLM deepseek-v4-pro via gateway OpenClaw)"
     }
   ],
-  "default": "novembre-2026"
+  "default": "desembre-gener-2026"
 }

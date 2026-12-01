@@ -126,17 +126,30 @@ def parse_agendes(html: str):
     seen = set()
 
     # --- format nou: targeta amb imatge + alt ---
+    # El src de la portada és l'única pista fiable del PDF: la subpàgina de
+    # detall s'ha quedat enrere (des. 2026: segueix apuntant al PDF de novembre).
+    #   /media/repository/agenda/l_ageda/AGENDA_Desembre_Gener_26-27_web-01.png
+    #   -> /media/repository/agenda/l_ageda/AGENDA_Desembre_Gener_26-27_web.pdf
     pat_card = re.compile(
-        r'<a\s+href="([^"]+?)"[^>]*>\s*<img[^>]*alt="([^"]*)"',
+        r'<a\s+href="([^"]+?)"[^>]*>\s*(<img[^>]*>)',
         re.I | re.S)
     for m in pat_card.finditer(html):
-        href, alt = m.group(1), m.group(2)
+        href, img = m.group(1), m.group(2)
         if "/agenda-mensual/" not in href:
             continue  # navegació, no una agenda
-        label = " ".join(unescape(alt).split())
+        alt = re.search(r'alt="([^"]*)"', img, re.I)
+        if not alt:
+            continue
+        label = " ".join(unescape(alt.group(1)).split())
         if "agenda" not in label.lower():
             continue
+        src_m = re.search(r'src="([^"]*)"', img, re.I)
+        src = src_m.group(1) if src_m else ""
         item = _agenda_item(label, href)
+        if item:
+            hint = pdf_des_de_portada(src)
+            if hint:
+                item["pdf_hint"] = hint
         if item and item["id"] not in seen:
             seen.add(item["id"])
             out.append(item)
@@ -152,6 +165,23 @@ def parse_agendes(html: str):
 
     out.sort(key=lambda x: x["key"], reverse=True)
     return out
+
+
+def pdf_des_de_portada(src: str) -> str | None:
+    """Deriva la URL del PDF a partir de la imatge de portada de la targeta.
+
+    Les portades es diuen '<nom>-01.png' (o '-1.png') i el PDF és '<nom>.pdf'.
+    Retorna URL absoluta o None si el patró no encaixa.
+    """
+    if not src:
+        return None
+    m = re.match(r'(.+?)-0*\d+\.(?:png|jpe?g|webp)$', src, re.I)
+    if not m:
+        return None
+    base = m.group(1) + ".pdf"
+    if base.startswith("http"):
+        return base
+    return BASE_URL + ("" if base.startswith("/") else "/") + base
 
 
 def _agenda_item(label: str, url: str):
@@ -202,10 +232,28 @@ def resoldre_pdf(item: dict) -> str | None:
 
     Si `url` ja és un PDF, es retorna tal qual (format antic). Si és una
     subpàgina de detall, s'hi busca l'enllaç al document.
+
+    Ordre de preferència:
+      1. `pdf_hint` (derivat de la portada de la targeta del catàleg): és el més
+         fresc. Des. 2026: la subpàgina de detall encara apuntava al PDF de
+         novembre mentre el catàleg ja tenia la portada de desembre.
+      2. Enllaç dins la subpàgina de detall.
     """
     url = item["url"]
     if url.lower().endswith(".pdf"):
         return url
+
+    hint = item.get("pdf_hint")
+    if hint:
+        try:
+            import requests
+            r = requests.head(hint, timeout=30, allow_redirects=True,
+                              headers={"User-Agent": "Mozilla/5.0 (OpenClaw agenda-check)"})
+            if r.status_code == 200 and "pdf" in (r.headers.get("Content-Type") or "").lower():
+                return hint
+        except Exception:
+            pass
+
     if not url.startswith("http"):
         url = BASE_URL + ("" if url.startswith("/") else "/") + url
     try:

@@ -119,6 +119,15 @@
 
   function svg(name, cls){ return '<svg class="'+cls+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+ICONS[name]+'</svg>'; }
   function fmtFecha(iso){ if(!iso) return {dia:'',mes:''}; var p=iso.split('-'); return {dia:+p[2], mes:MESES[+p[1]]||''}; }
+  // Rang compacte per a la fitxa: "28 nov – 27 des". Només si dura més d'un dia.
+  // Sense això, una activitat que comença el 28 de novembre i acaba el 27 de
+  // desembre es veu a l'agenda de desembre com si fos contingut de novembre.
+  function fmtRangCurt(ini, fin){
+    if(!ini || !fin || ini===fin) return '';
+    var a=fmtFecha(ini), b=fmtFecha(fin);
+    if(!a.dia || !b.dia) return '';
+    return a.dia+' '+a.mes+' – '+b.dia+' '+b.mes;
+  }
   function esc(s){ return (s==null?'':String(s)).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 
   var DIES = ['Dg','Dl','Dt','Dc','Dj','Dv','Ds'];
@@ -247,6 +256,7 @@
 
   function card(ev){
     var f = fmtFecha(ev.fecha_inicio);
+    var rang = fmtRangCurt(ev.fecha_inicio, ev.fecha_fin);
     var hora = ev.hora_inicio ? (ev.hora_fin? ev.hora_inicio+' – '+ev.hora_fin : 'A les '+ev.hora_inicio) : '';
     var preu = ev.precio_general ? (ev.precio_socios? 'Socis: '+ev.precio_socios+' · General: '+ev.precio_general : ev.precio_general) : (ev.precio_socios||'');
     return '<article data-open="'+esc(ev.id)+'" class="cursor-pointer overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-slate-100"><div class="flex">'+
@@ -255,6 +265,7 @@
       catChips(ev.categoria, {pill:'text-[11px] font-semibold', icon:'h-3 w-3'})+'</div>'+
       '<h3 class="line-clamp-2 text-[15px] font-bold leading-snug text-slate-800">'+esc(ev.titulo)+'</h3>'+
       '<div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">'+
+      (rang?'<span class="inline-flex items-center gap-1">'+svg('CalendarDays','h-3.5 w-3.5')+' '+esc(rang)+'</span>':'')+
       (hora?'<span class="inline-flex items-center gap-1">'+svg('Clock','h-3.5 w-3.5')+' '+esc(hora)+'</span>':'')+
       (ev.lugar?'<span class="inline-flex items-center gap-1">'+svg('MapPin','h-3.5 w-3.5')+' '+esc(ev.lugar)+'</span>':'')+'</div>'+
       (preu?'<p class="mt-2 text-[12px] font-medium text-slate-600">'+esc(preu)+'</p>':'')+

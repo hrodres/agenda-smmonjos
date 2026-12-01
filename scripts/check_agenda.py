@@ -172,10 +172,17 @@ def pdf_des_de_portada(src: str) -> str | None:
 
     Les portades es diuen '<nom>-01.png' (o '-1.png') i el PDF és '<nom>.pdf'.
     Retorna URL absoluta o None si el patró no encaixa.
+
+    S'accepten també els dos casos que genera el gestor de mitjans:
+      - miniatura redimensionada: '<nom>-01-300x200.png'
+      - versió a la query:        '<nom>-01.png?ver=2'
     """
     if not src:
         return None
-    m = re.match(r'(.+?)-0*\d+\.(?:png|jpe?g|webp)$', src, re.I)
+    s = src.split("?")[0].split("#")[0]
+    # miniatura tipus WordPress '-300x200' abans de l'extensió
+    s = re.sub(r'-\d+x\d+(?=\.[a-z]+$)', '', s, flags=re.I)
+    m = re.match(r'(.+?)-0*\d+\.(?:png|jpe?g|webp)$', s, re.I)
     if not m:
         return None
     base = m.group(1) + ".pdf"

@@ -11,8 +11,10 @@ canviar el codi.
 
 ```
 index.html                      # app (HTML + JS, icones Lucide inline). És el lloc.
-styles.css                      # Tailwind COMPILAT que usa index.html (definició real de
-                                #   bg-brand-600, flex, rounded-xl, colors de badge…). VIU.
+styles.css                      # GENERAT. No editar a mà: vegeu "Build del CSS" més avall.
+src-tailwind.css                # entrada del build (@tailwind base/components/utilities)
+src-custom.css                  # CSS propi del projecte (AQUEST sí s'edita a mà)
+tailwind.config.js              # tema: paleta brand, shadow-card, Inter
 data/
   agendas.json                  # MANIFEST: llista d'agendes + default
   agenda-novembre-2026.json     # 112 esdeveniments (agenda per defecte, nov. 2026)
@@ -24,11 +26,35 @@ scripts/
   ingest.py                     # pipeline LLM (opencode-go / deepseek-v4-pro) -> JSON d'agenda
   extract_pdf_dates.py          # extractor heurístic (sense clau) com a fallback
   check_agenda.py               # CHECK DIARI: detecta el PDF del mes nou i el processa automàticament
+  build_css.js                  # genera styles.css (Tailwind + src-custom.css)
 ```
 
-> El lloc **no necessita compilar**: s'obre directament al navegador. No cal `npm install`
-> ni `npm run build`. (`node_modules/`, `dist/`, `src/`, configs Vite/React foren el MVP
-> inicial i **s'han eliminat**; el codi en producció és aquest estàtic autònom.)
+> El lloc **serveix contingut estàtic**: no cal compilar per publicar. Però `styles.css`
+> **sí que es genera**: si canvies l'HTML o el tema, cal `npm run build:css` i commitejar
+> el `styles.css` resultant.
+
+## Build del CSS
+
+`styles.css` va quedar-se congelat un temps perquè el projecte Vite que el generava es va
+eliminar i s'editava a mà. Això va fer que faltessin utilitats que l'HTML sí usava
+(`text-[12px]`, `absolute`, `w-52`…) i que el menú de mesos es pintés com a bloc estàtic
+dins la capçalera.
+
+Ara es genera:
+
+```bash
+npm install          # només el primer cop (tailwindcss)
+npm run build:css    # -> styles.css  =  tailwind (escanejant index.html)  +  src-custom.css
+```
+
+**Regles:**
+
+- Afegir una classe al `index.html` → executar `npm run build:css`.
+- CSS propi (`.tabbar`, `.day-head`, `.disc-banner`…) → editar `src-custom.css`.
+- **Mai** editar `styles.css` a mà: es sobreescriu.
+- La paleta `brand` viu a `tailwind.config.js`. **No inventar tons** que no hi siguin:
+  `text-brand-500` es va afegir un cop amb un blau que no era el del projecte.
+
 
 ## Com funciona (render)
 

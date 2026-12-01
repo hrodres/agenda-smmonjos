@@ -1747,7 +1747,7 @@
       "id": "evt-20270125-descobreix-te-coneix-el-teu-potencial"
     },
     {
-      "titulo": "Multitallers (Preparació per a les proves d'accés a Cicles formatius)",
+      "titulo": "Escola de formació de persones adultes Fina Garcia Mateu",
       "fecha_inicio": null,
       "fecha_fin": null,
       "hora_inicio": null,
@@ -1756,13 +1756,13 @@
       "categoria": "Formació",
       "seccio": "Formació",
       "subcategoria": "Escola de formació de persones adultes",
-      "subsubcategoria": "Preparació per a les proves d'accés a Cicles formatius",
+      "subsubcategoria": null,
       "precio_socios": null,
-      "precio_general": "39 euros/trimestre",
-      "descripcion": "Preparació per a les proves d'accés a Cicles formatius de grau mitjà i superior. Dilluns de 15.30 h a 17.45 h. Inici el 5 d'octubre. Curs anual. Inscripcions a la web de l'ajuntament.",
+      "precio_general": null,
+      "descripcion": "Cursos de l'escola d'adults: Cultura general, llegir, escriure i càlcul matemàtic (nivells 1 i 2); Curs d'iniciació a la llengua catalana i castellana (nivell inicial/elemental); Perfeccionament del català (nivell B intermedi i nivell C1 suficiència); Anglès i alemany (nivells inicials); Cursos de competències informàtiques i intel·ligència artificial; i Preparació per a les proves d'accés a Cicles formatius de grau mitjà i superior. Inscripcions a l'ajuntament.",
       "actividades": null,
       "enlace_maps": "https://www.google.com/maps/search/?api=1&query=Casa+de+cultura+Mas+Catarro+Santa+Margarida+i+els+Monjos",
-      "id": "evt-avis-multitallers-preparaci-per-a-les-proves"
+      "id": "evt-avis-escola-formacio-persones-adultes"
     },
     {
       "titulo": "Dibuix i pintura",
@@ -1773,17 +1773,17 @@
       "lugar": "Casa de cultura Mas Catarro",
       "categoria": "Formació",
       "seccio": "Formació",
-      "subcategoria": "Escola de formació de persones adultes",
+      "subcategoria": "Manualitats",
       "subsubcategoria": null,
       "precio_socios": null,
       "precio_general": "39 euros/trimestre",
-      "descripcion": "Els dilluns 17.45 h a 20 h. Inici el 5 d'octubre. Curs anual. Inscripcions a la web de l'ajuntament.",
+      "descripcion": "Els dilluns de 17.45 h a 20 h. Inici el 5 d'octubre. Curs anual. Taller adreçat a dones. Inscripcions a la web de l'ajuntament.",
       "actividades": null,
       "enlace_maps": "https://www.google.com/maps/search/?api=1&query=Casa+de+cultura+Mas+Catarro+Santa+Margarida+i+els+Monjos",
-      "id": "evt-avis-dibuix-i-pintura"
+      "id": "evt-avis-dibuix-i-pintura-manualitats"
     },
     {
-      "titulo": "Manualitats",
+      "titulo": "Multitallers",
       "fecha_inicio": null,
       "fecha_fin": null,
       "hora_inicio": null,
@@ -1791,14 +1791,14 @@
       "lugar": "Casa de cultura Mas Catarro",
       "categoria": "Formació",
       "seccio": "Formació",
-      "subcategoria": "Manualitats de Dona al Dia",
+      "subcategoria": "Manualitats",
       "subsubcategoria": null,
       "precio_socios": null,
       "precio_general": "39 euros/trimestre",
-      "descripcion": "Taller adreçat a dones.",
+      "descripcion": "Dilluns de 15.30 h a 17.45 h. Inici el 5 d'octubre. Curs anual. Taller adreçat a dones. Inscripcions a la web de l'ajuntament.",
       "actividades": null,
       "enlace_maps": "https://www.google.com/maps/search/?api=1&query=Casa+de+cultura+Mas+Catarro+Santa+Margarida+i+els+Monjos",
-      "id": "evt-avis-manualitats"
+      "id": "evt-avis-multitallers-manualitats"
     },
     {
       "titulo": "Servei d'igualtat",

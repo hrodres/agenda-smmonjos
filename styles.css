@@ -26,7 +26,10 @@
 
 /* --- tipografia --- */
 .text-left { text-align: left; }
-.text-brand-500 { --tw-text-opacity: 1; color: rgb(37 117 225 / var(--tw-text-opacity, 1)); }
+/* text-brand-500 NO es defineix a propòsit: no existeix a la paleta del
+   projecte (només 50/100/600/700). El <span> del dia de la setmana l'usa,
+   però si no hi ha regla hereta el brand-700 del contenidor i queda igual
+   que el número i el mes, que és el que es veia bé abans. */
 .text-\[12px\] { font-size: 12px; }
 .text-\[18px\] { font-size: 18px; }
 

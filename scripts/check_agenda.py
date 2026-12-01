@@ -20,7 +20,7 @@ Només pusheja si el JSON té >=50 events (guarda de dades dolentes). Si falla, 
 toca res del repo.
 """
 from __future__ import annotations
-import os, re, sys, json, subprocess, datetime
+import os, re, sys, json, subprocess, datetime, unicodedata
 from html import unescape
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -602,6 +602,76 @@ def check_anomalia(d: dict, prevs: list[dict]) -> list[str]:
     return avisos
 
 
+# --- Guarda de categories: han d'existir literalment al text del PDF ---------
+# 2026-12-01: el LLM va cosir dues capçaleres del PDF en una de sola
+# ('Manualitats de Dona al Dia' no existeix enlloc; el PDF diu 'Manualitats' i,
+# separat, 'Cursos i activitats per a dones') i va perdre cursos de l'escola
+# d'adults. Ni el total d'events (134) ni el recompte per secció (Formació 16)
+# ho delataven: el JSON dolent i el bo tenien exactament els mateixos nombres.
+# Per això aquesta guarda compara TEXT, no nombres.
+#
+# Criteri: cada valor de subcategoria/subsubcategoria ha d'aparèixer al text del
+# PDF com una seqüència contigua de paraules. Es mesura la distància entre la
+# primera i l'última paraula; si el valor és real, estan juntes (al JSON bo el
+# pitjor cas era 17). Si el LLM se l'ha inventat, o no hi és, o les paraules
+# apareixen escampades per tot el document (el cas dolent: 2017).
+MAX_SPAN_CATEGORIA = 40
+
+
+def _normalitza(s: str) -> str:
+    """Minúscules, sense accents ni puntuació: 'Servei Local d'Ocupació'
+    i 'servei local d ocupacio' han de coincidir."""
+    s = unicodedata.normalize("NFD", s or "")
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", s.lower()).split())
+
+
+def _index_paraules(text: str) -> dict:
+    idx: dict = {}
+    for i, t in enumerate(_normalitza(text).split()):
+        idx.setdefault(t, []).append(i)
+    return idx
+
+
+def _span_paraules(idx: dict, valor: str):
+    """Files (distància) que ocupa el valor dins el document, o None si no hi és."""
+    toks = _normalitza(valor).split()
+    if not toks:
+        return None
+    millor = None
+    for inici in idx.get(toks[0], []):
+        pos, ok = inici, True
+        for t in toks[1:]:
+            cand = [i for i in idx.get(t, []) if i > pos]
+            if not cand:
+                ok = False
+                break
+            pos = cand[0]
+        if ok:
+            llarg = pos - inici + 1
+            if millor is None or llarg < millor:
+                millor = llarg
+    return millor
+
+
+def check_categories_verbatim(d: dict, text: str) -> list[str]:
+    """Categories que no existeixen literalment al PDF. Buid = tot bé."""
+    idx = _index_paraules(text)
+    vistos, problemes = set(), []
+    for ev in d.get("eventos", []):
+        for clau in ("subcategoria", "subsubcategoria"):
+            v = ev.get(clau)
+            if not v or (clau, v) in vistos:
+                continue
+            vistos.add((clau, v))
+            span = _span_paraules(idx, v)
+            if span is None or span > MAX_SPAN_CATEGORIA:
+                on = "no apareix al PDF" if span is None else \
+                     f"les paraules estan escampades ({span} files)"
+                problemes.append(f"{clau}={v!r} — {on}")
+    return problemes
+
+
 def aplicar_regles(d: dict) -> dict:
     vistos = set()
     for ev in d.get("eventos", []):
@@ -828,6 +898,20 @@ def main() -> int:
         print(f"Resultat insuficient ({len(d.get('eventos',[]))} events); no es toca res.")
         return 1
     d = aplicar_regles(d)
+
+    # GARDA 0 — cada categoria ha d'existir literalment al PDF. Atura el cas del
+    # 2026-12-01: capçaleres inventades i cursos perduts amb els nombres intactes.
+    if os.environ.get("AGENDA_FORCE") != "1":
+        inventades = check_categories_verbatim(d, text)
+        if inventades:
+            detall = "; ".join(inventades[:6])
+            avisar_bloqueig(
+                f"categories-inventades:{nou['id']}",
+                f"BLOQUEIG: '{nou['label']}' té categories que no surten al PDF: {detall}. "
+                f"Possible capçalera inventada o fusió de dues. No es toca res. "
+                f"Si és correcte, AGENDA_FORCE=1.")
+            print(f"ANOMALIA: BLOQUEIG categories no verbatim ({len(inventades)}): {detall}")
+            return 4
 
     # Blindatge anti-omissió: si el volum cau molt respecte als últims mesos, no
     # toquem res (el LLM pot haver truncat/omès). AGENDA_FORCE=1 salta el bloqueig.

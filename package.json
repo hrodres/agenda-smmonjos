@@ -1,0 +1,12 @@
+{
+  "name": "agenda-smmonjos-mvp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Agenda estatica de Santa Margarida i els Monjos",
+  "scripts": {
+    "build:css": "node scripts/build_css.js"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.19"
+  }
+}

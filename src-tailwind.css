@@ -1,0 +1,4 @@
+/* Entrada del build. styles.css = sortida d'això + el CSS propi del final. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

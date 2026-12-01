@@ -1,0 +1,5 @@
+/* ---------------------------------------------------------------------------
+   CSS propi del projecte (no generat per Tailwind). Editar a ma.
+   A partir d'aqui NO toca regenerar: son regles escrites a mà.
+--------------------------------------------------------------------------- */
+:root{color-scheme:light}html,body,#root{height:100%}body{margin:0;background:#f4f6fb;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overscroll-behavior-y:none}.pb-safe{padding-bottom:calc(env(safe-area-inset-bottom,0px) + .5rem)}.pt-safe{padding-top:calc(env(safe-area-inset-top,0px) + .25rem)}.scroll-area::-webkit-scrollbar{width:0;height:0}

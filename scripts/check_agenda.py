@@ -275,10 +275,79 @@ def detectar_nou_sondeig() -> dict | None:
     return None
 
 
-def extreure_text_pdf(url: str) -> str:
-    import requests, pdfplumber, tempfile
+def mesos_del_label(label: str) -> set:
+    """Mesos (any, mes) que anuncia l'etiqueta de l'agenda.
+
+    'Desembre 2026 - gener 2027' -> {(2026, 12), (2027, 1)}
+    'Novembre 2026'               -> {(2026, 11)}
+    """
+    out = set()
+    mes = None
+    for tok in re.findall(r"[A-Za-zçàèéíòóúü·]+|\d{4}", label or ""):
+        low = tok.lower()
+        if low in MESES:
+            mes = MESES[low]
+        elif tok.isdigit() and len(tok) == 4 and mes:
+            out.add((int(tok), mes))
+            mes = None
+    return out
+
+
+def mesos_de_portada(text: str) -> set:
+    """Mesos (només número) que declara la portada del PDF.
+
+    L'agenda municipal porta el mes a la primera pàgina ('Agenda d'actes 2026
+    novembre'). Serveix per detectar que la web municipal ha penjat el PDF del
+    mes anterior sota la pàgina del mes nou (va passar el 2026-12-01: la pàgina
+    de desembre apuntava a AGENDA_Novembre_26_web.pdf).
+
+    Retorna conjunt buit si no es reconeix cap mes: llavors no es bloqueja res,
+    perquè hi ha maquetacions antigues sense portada tipogràfica.
+    """
+    portada = text.split("--- PÀGINA 2 ---")[0]
+    trobats = {MESES[m.lower()] for m in
+               re.findall(r"[A-Za-zçàèéíòóúü·]+", portada)
+               if m.lower() in MESES}
+    # Més de 3 mesos a la portada és text corrent, no una capçalera: no fiable.
+    return trobats if 0 < len(trobats) <= 3 else set()
+
+
+def mes_modal(d: dict) -> tuple | None:
+    """Mes (any, mes) amb més esdeveniments: el que l'agenda 'és' de debò."""
+    from collections import Counter
+    c = Counter()
+    for ev in d.get("eventos", []):
+        f = ev.get("fecha_inicio") or ""
+        if len(f) >= 7:
+            try:
+                c[(int(f[:4]), int(f[5:7]))] += 1
+            except ValueError:
+                continue
+    return c.most_common(1)[0][0] if c else None
+
+
+def signatura_contingut(d: dict) -> str:
+    """Empremta estable del contingut d'una agenda (no del PDF).
+
+    Serveix per detectar que el 'mes nou' és en realitat un mes ja publicat
+    reetiquetat: el hash del PDF canvia quan el municipal re-puja el mateix
+    document en una carpeta nova, però el contingut és idèntic.
+    """
+    import hashlib
+    files = sorted(
+        ((ev.get("fecha_inicio") or ""), (ev.get("titulo") or ""))
+        for ev in d.get("eventos", []))
+    blob = json.dumps(files, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def extreure_text_pdf(url: str, meta: dict | None = None) -> str:
+    import requests, pdfplumber, tempfile, hashlib
     r = requests.get(url, timeout=60)
     r.raise_for_status()
+    if meta is not None:
+        meta["sha256"] = hashlib.sha256(r.content).hexdigest()
+        meta["bytes"] = len(r.content)
     fd, path = tempfile.mkstemp(suffix=".pdf")
     with os.fdopen(fd, "wb") as f:
         f.write(r.content)
@@ -418,6 +487,35 @@ def carregar_anteriors() -> list[dict]:
     return prevs
 
 
+def carregar_signatures() -> dict:
+    """Empremta de contingut de cada agenda ja publicada: {id: signatura}.
+
+    Es pren del manifest (`signatura`) i, si un mes antic no la porta, es
+    calcula al vol des del seu JSON. Així la guarda funciona també amb
+    l'històric publicat abans d'existir aquest camp.
+    """
+    out = {}
+    try:
+        ags = ya_processats()
+    except Exception:
+        return out
+    for a in ags.get("agendas", []):
+        aid = a.get("id")
+        if not aid:
+            continue
+        sig = a.get("signatura")
+        if not sig:
+            path = os.path.join(REPO, "data", a.get("file") or "")
+            if path.endswith(".json") and os.path.exists(path):
+                try:
+                    sig = signatura_contingut(json.load(open(path, encoding="utf-8")))
+                except Exception:
+                    sig = None
+        if sig:
+            out[aid] = sig
+    return out
+
+
 def check_anomalia(d: dict, prevs: list[dict]) -> list[str]:
     """Retorna llistat d'avisos. Un avís que comença per 'BLOQUEIG:' impedeix el
     push (el LLM pot truncar/ometre si el PDF creix o canvia de format). Els
@@ -479,11 +577,41 @@ def aplicar_regles(d: dict) -> dict:
 # Estat del push pendent: fora del repo (no s'ha de versionar) i persistent
 # entre execucions, per poder avisar al cap de dies i no cada dia.
 PUSH_STATE = "/root/.openclaw/state/agenda-push-alert.json"
+# Avís de "la pàgina del mes nou encara apunta al PDF vell". Sense això el job
+# escriuria el mateix bloqueig cada dia durant setmanes i ompliria el Telegram.
+GUARD_STATE = "/root/.openclaw/state/agenda-guard-alert.json"
+GUARD_REPETIR_DIES = 3
 # Dies seguits amb push fallit abans d'avisar. 3 = prou per distingir un
 # problema real d'un tall puntual de xarxa.
 PUSH_ALERT_DIES = 3
 # Un cop avisat, no repetir cada dia: com a molt un recordatori cada 7 dies.
 PUSH_ALERT_REPETIR_DIES = 7
+
+
+def avisar_bloqueig(clau: str, missatge: str) -> None:
+    """Imprimeix el bloqueig com a molt un cop cada GUARD_REPETIR_DIES dies."""
+    avui = datetime.date.today()
+    st = {}
+    try:
+        st = json.load(open(GUARD_STATE, encoding="utf-8"))
+    except Exception:
+        pass
+    ultim = st.get(clau)
+    if ultim:
+        try:
+            if (avui - datetime.date.fromisoformat(ultim)).days < GUARD_REPETIR_DIES:
+                return
+        except ValueError:
+            pass
+    print(missatge)
+    st[clau] = avui.isoformat()
+    try:
+        os.makedirs(os.path.dirname(GUARD_STATE), exist_ok=True)
+        tmp = GUARD_STATE + ".tmp"
+        json.dump(st, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+        os.replace(tmp, GUARD_STATE)
+    except Exception:
+        pass  # l'avís és best-effort: no ha de trencar el bloqueig
 
 
 def _llegeix_push_state() -> dict:
@@ -593,7 +721,24 @@ def main() -> int:
         print(f"NOU MES DETECTAT però sense PDF localitzable: {nou['label']} -> {nou['url']}")
         return 1
     print(f"NOU MES DETECTAT: {nou['label']} -> {pdf_url}")
-    text = extreure_text_pdf(pdf_url)
+    meta = {}
+    text = extreure_text_pdf(pdf_url, meta)
+
+    # GARDA 1 — el PDF que pengen de la pàgina del mes nou ha de ser del mes nou.
+    # El 2026-12-01 l'Ajuntament va publicar 'agenda-desembre-2026-gener-2027.html'
+    # però el document de dins encara era AGENDA_Novembre_26_web.pdf. Sense aquest
+    # control, el pipeline tornava a publicar novembre sota l'etiqueta 'desembre'.
+    esperats = mesos_del_label(nou["label"])
+    portada = mesos_de_portada(text)
+    if portada and esperats and not (portada & {m for _, m in esperats}):
+        noms = {v: k for k, v in MESES.items()}
+        avisar_bloqueig(
+            f"pdf-repetit:{nou['id']}",
+            f"BLOQUEIG: la pàgina anuncia '{nou['label']}' però el PDF és de "
+            f"{', '.join(noms.get(m, m) for m in sorted(portada))}. "
+            f"L'Ajuntament encara no ha penjat l'agenda del mes nou "
+            f"({pdf_url}). No es toca res. Es reintentarà cada dia.")
+        return 3
 
     # La agenda completa no cap en una sola resposta del model (stopReason=length ~60KB):
     # partim el text del PDF en dues meitats i fem dues crides LLM, després fusionem.
@@ -639,6 +784,32 @@ def main() -> int:
             print("No es toca res (anomalia detectada).")
             return 2
 
+    # GARDA 2 — el contingut extret ha de caure dins dels mesos que anuncia la
+    # pàgina. Barreja de guarda 1: encara que la portada del PDF no es reconegui,
+    # si tots els esdeveniments són d'un altre mes, no es publica.
+    if os.environ.get("AGENDA_FORCE") != "1" and esperats:
+        mm = mes_modal(d)
+        if mm and mm not in esperats:
+            noms = {v: k for k, v in MESES.items()}
+            avisar_bloqueig(
+                f"contingut-altre-mes:{nou['id']}",
+                f"BLOQUEIG: l'agenda diu '{nou['label']}' però la majoria "
+                f"d'esdeveniments són de {noms.get(mm[1], mm[1])} {mm[0]}. "
+                f"No es toca res.")
+            return 3
+        # GARDA 3 — contingut idèntic a un mes ja publicat (mes reetiquetat).
+        # El hash del PDF no serveix: el municipal el re-puja en una carpeta nova
+        # i canvia tot i ser el mateix document.
+        sig = signatura_contingut(d)
+        for a in carregar_signatures().items():
+            aid, sig_antiga = a
+            if sig_antiga == sig:
+                avisar_bloqueig(
+                    f"contingut-identic:{nou['id']}",
+                    f"BLOQUEIG: el contingut de '{nou['label']}' és idèntic al de "
+                    f"'{aid}' ja publicat. No es toca res.")
+                return 3
+
     d["municipio"] = "Santa Margarida i els Monjos"
     d["mes"] = nou["label"]
     d["fuente_pdf"] = pdf_url
@@ -659,6 +830,7 @@ def main() -> int:
     ags["agendas"].append({
         "id": nou["id"], "label": nou["label"], "file": "agenda-" + nou["id"] + ".json",
         "pdf": pdf_url, "default": True,
+        "signatura": signatura_contingut(d),
         "fuente": "extraccio completa (LLM deepseek-v4-pro via gateway OpenClaw)",
     })
     ags["default"] = nou["id"]

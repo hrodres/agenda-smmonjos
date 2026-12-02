@@ -41,11 +41,48 @@ MESES = {
 }
 
 
+class WebNoDisponible(Exception):
+    """La web municipal no s'ha pogut llegir (certificat, xarxa, timeout).
+
+    És un problema de fora, no del pipeline: no s'ha de convertir en un
+    traceback de 30 línies al Telegram. El check ha de dir-ho en una línia
+    i reintentar demà.
+    """
+
+    def __init__(self, motiu: str, detall: str = ""):
+        self.motiu = motiu
+        self.detall = detall
+        super().__init__(motiu + (f": {detall}" if detall else ""))
+
+
+def _classificar_error_web(e: Exception) -> "WebNoDisponible":
+    """Tradueix l'excepció de `requests` a un motiu llegible."""
+    import requests
+    txt = str(e)
+    if isinstance(e, requests.exceptions.SSLError):
+        baix = txt.lower()
+        if "expired" in baix or "has expired" in baix:
+            return WebNoDisponible(
+                "el certificat del lloc ha caducat",
+                "l'Ajuntament l'ha de renovar")
+        if "certificate verify failed" in baix:
+            return WebNoDisponible("el certificat TLS no valida", txt[:160])
+        return WebNoDisponible("error de TLS", txt[:160])
+    if isinstance(e, requests.exceptions.Timeout):
+        return WebNoDisponible("temps d'espera esgotat")
+    if isinstance(e, requests.exceptions.ConnectionError):
+        return WebNoDisponible("no s'hi pot connectar")
+    return WebNoDisponible("error de xarxa", txt[:160])
+
+
 def fetch_html(url: str) -> str:
     import requests
-    r = requests.get(url, timeout=30, headers={"User-Agent": "Mozilla/5.0 (OpenClaw agenda-check)"})
-    r.raise_for_status()
-    return r.text
+    try:
+        r = requests.get(url, timeout=30, headers={"User-Agent": "Mozilla/5.0 (OpenClaw agenda-check)"})
+        r.raise_for_status()
+        return r.text
+    except Exception as e:
+        raise _classificar_error_web(e) from e
 
 
 def resoldre_binari_openclaw() -> str | None:
@@ -100,6 +137,10 @@ def agendes_per_sondeig(mesos_enrere: int = 2, mesos_endavant: int = 2) -> list[
         url = f"{BASE_URL}/actualitat-i-publicacions/agenda-mensual/agenda-{slug}-{any_}.html"
         try:
             page = fetch_html(url)
+        except WebNoDisponible:
+            # Si el lloc sencer no respon (certificat caducat), no té sentit
+            # provar 5 URLs més: es propaga i main() ho diu en una línia.
+            raise
         except Exception:
             continue
         if "agenda" not in page.lower():
@@ -398,8 +439,11 @@ def signatura_contingut(d: dict) -> str:
 
 def extreure_text_pdf(url: str, meta: dict | None = None) -> str:
     import requests, pdfplumber, tempfile, hashlib
-    r = requests.get(url, timeout=60)
-    r.raise_for_status()
+    try:
+        r = requests.get(url, timeout=60)
+        r.raise_for_status()
+    except Exception as e:
+        raise _classificar_error_web(e) from e
     if meta is not None:
         meta["sha256"] = hashlib.sha256(r.content).hexdigest()
         meta["bytes"] = len(r.content)
@@ -706,6 +750,11 @@ PUSH_STATE = "/root/.openclaw/state/agenda-push-alert.json"
 # escriuria el mateix bloqueig cada dia durant setmanes i ompliria el Telegram.
 GUARD_STATE = "/root/.openclaw/state/agenda-guard-alert.json"
 GUARD_REPETIR_DIES = 3
+# Avís de "la web municipal no respon" (certificat caducat, xarxa caiguda).
+# El 2026-12-02 el certificat de l'Ajuntament va caducar i el job petava amb
+# traceback cada dia. Ara es diu en una línia i com a molt cada 3 dies.
+WEB_STATE = "/root/.openclaw/state/agenda-web-alert.json"
+WEB_REPETIR_DIES = 3
 # Dies seguits amb push fallit abans d'avisar. 3 = prou per distingir un
 # problema real d'un tall puntual de xarxa.
 PUSH_ALERT_DIES = 3
@@ -824,6 +873,57 @@ def reintentar_push_pendent() -> int | None:
 
 
 def main() -> int:
+    """Punt d'entrada. Els errors de la web es diuen en una línia, no amb traceback."""
+    try:
+        return _main()
+    except WebNoDisponible as e:
+        avisar_web_caiguda(str(e.motiu), e.detall)
+        return 0  # no és un error del pipeline: no ha de marcar el job com a fallit
+
+
+def avisar_web_caiguda(motiu: str, detall: str = "") -> None:
+    """Avisa que la web municipal no respon, com a molt un cop cada 3 dies.
+
+    Sense això el job escriuria la mateixa línia cada dia durant setmanes
+    (li va passar al certificat: pot estar caducat molt de temps) i acabaria
+    sent soroll que s'ignora.
+    """
+    avui = datetime.date.today()
+    st = {}
+    try:
+        st = json.load(open(WEB_STATE, encoding="utf-8"))
+    except Exception:
+        pass
+
+    clau = "web-caiguda"
+    ultim = st.get(clau, {})
+    motiu_anterior = ultim.get("motiu")
+    dies = None
+    if ultim.get("data"):
+        try:
+            dies = (avui - datetime.date.fromisoformat(ultim["data"])).days
+        except ValueError:
+            dies = None
+
+    # S'avisa si: és el primer cop, el motiu ha canviat, o fa >= 3 dies.
+    if motiu_anterior == motiu and dies is not None and dies < WEB_REPETIR_DIES:
+        return
+
+    extra = f" ({detall})" if detall else ""
+    print(f"WEB MUNICIPAL NO DISPONIBLE: {motiu}{extra}. "
+          f"No s'ha pogut comprovar si hi ha mes nou; es reintentarà demà.")
+
+    st[clau] = {"data": avui.isoformat(), "motiu": motiu}
+    try:
+        os.makedirs(os.path.dirname(WEB_STATE), exist_ok=True)
+        tmp = WEB_STATE + ".tmp"
+        json.dump(st, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+        os.replace(tmp, WEB_STATE)
+    except Exception:
+        pass  # best-effort: l'avís no ha de trencar res
+
+
+def _main() -> int:
     # Si un push anterior va quedar pendent, es reintenta abans de res: el mes
     # ja consta a agendas.json i no es tornaria a veure mai.
     # NO bloqueja: amb el push trencat de forma permanent, aturar-se aquí voldria

@@ -55,10 +55,26 @@ class WebNoDisponible(Exception):
         super().__init__(motiu + (f": {detall}" if detall else ""))
 
 
+class PaginaNoTrobada(Exception):
+    """La URL concreta no existeix (404/410).
+
+    No és una caiguda del lloc: al sondeig de mesos és el cas NORMAL, perquè
+    provem URLs de mesos que encara no s'han publicat. Abans es convertia en
+    `WebNoDisponible` i el job avisava "web municipal no disponible" cada cop
+    que provava un mes inexistent (2026-12-05: 404 d'octubre amb el lloc
+    perfectament viu).
+    """
+
+
 def _classificar_error_web(e: Exception) -> "WebNoDisponible":
     """Tradueix l'excepció de `requests` a un motiu llegible."""
     import requests
     txt = str(e)
+    if isinstance(e, requests.exceptions.HTTPError):
+        codi = getattr(getattr(e, "response", None), "status_code", None)
+        if codi in (404, 410):
+            return PaginaNoTrobada(txt[:200])
+        return WebNoDisponible(f"el lloc respon HTTP {codi}", txt[:160])
     if isinstance(e, requests.exceptions.SSLError):
         baix = txt.lower()
         if "expired" in baix or "has expired" in baix:
@@ -137,6 +153,8 @@ def agendes_per_sondeig(mesos_enrere: int = 2, mesos_endavant: int = 2) -> list[
         url = f"{BASE_URL}/actualitat-i-publicacions/agenda-mensual/agenda-{slug}-{any_}.html"
         try:
             page = fetch_html(url)
+        except PaginaNoTrobada:
+            continue  # aquest mes encara no s'ha publicat: cap problema
         except WebNoDisponible:
             # Si el lloc sencer no respon (certificat caducat), no té sentit
             # provar 5 URLs més: es propaga i main() ho diu en una línia.
@@ -262,7 +280,10 @@ def totes_les_agendes() -> list[dict]:
     El mes més recent és a la pàgina 1, però es recorren totes perquè el
     `key` calculat (no l'ordre del HTML) és qui mana.
     """
-    first = fetch_html(PAGE)
+    try:
+        first = fetch_html(PAGE)
+    except PaginaNoTrobada:
+        return []  # el catàleg ha canviat d'URL: decideix el sondeig
     n = catalog_pages(first)
     items = {i["id"]: i for i in parse_agendes(first)}
     for pag in range(2, min(n, 12) + 1):

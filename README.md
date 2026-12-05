@@ -5,7 +5,7 @@ estàtica a GitHub Pages. Suporta **diversos mesos** (una agenda per mes, selecc
 des del propi lloc) i està preparada per funcionar també com a **Telegram Mini App** sense
 canviar el codi.
 
-🌐 https://hrodres.github.io/agenda-smmonjos-mvp/
+🌐 https://hrodres.github.io/agenda-smmonjos/
 
 ## Estructura del repo
 
